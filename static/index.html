@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Living Presidents Calculator</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Living Presidents Calculator</h1>
+            <p class="subtitle">Find out which current or former US presidents were alive during any time period</p>
+        </header>
+
+        <main>
+            <div class="input-section">
+                <div class="input-group">
+                    <label for="start-year">Start Year</label>
+                    <input type="number" id="start-year" placeholder="e.g., 1900" min="1700" max="2100">
+                </div>
+
+                <div class="input-group">
+                    <label for="end-year">End Year</label>
+                    <input type="number" id="end-year" placeholder="e.g., 1950" min="1700" max="2100">
+                </div>
+
+                <button id="calculate-btn" class="btn-primary">Calculate</button>
+            </div>
+
+            <div id="error-display" class="error-message" style="display: none;"></div>
+
+            <div id="result-display" class="result-section" style="display: none;">
+                <h2>Results</h2>
+                <div class="result-content">
+                    <p id="result-text" class="result-text"></p>
+                    <div id="presidents-list" class="presidents-list"></div>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>Data source: Wikipedia</p>
+        </footer>
+    </div>
+
+    <script>
+        // Get DOM elements
+        const startYearInput = document.getElementById('start-year');
+        const endYearInput = document.getElementById('end-year');
+        const calculateBtn = document.getElementById('calculate-btn');
+        const errorDisplay = document.getElementById('error-display');
+        const resultDisplay = document.getElementById('result-display');
+        const resultText = document.getElementById('result-text');
+        const presidentsList = document.getElementById('presidents-list');
+
+        // Add click event listener to the calculate button
+        calculateBtn.addEventListener('click', handleCalculate);
+
+        // Allow Enter key to trigger calculation
+        startYearInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') handleCalculate();
+        });
+        endYearInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') handleCalculate();
+        });
+
+        async function handleCalculate() {
+            // Get input values
+            const startYear = startYearInput.value.trim();
+            const endYear = endYearInput.value.trim();
+
+            // Clear previous results and errors
+            hideError();
+            hideResult();
+
+            // Client-side validation
+            if (!startYear || !endYear) {
+                showError('Please enter both start and end years.');
+                return;
+            }
+
+            const startYearNum = parseInt(startYear);
+            const endYearNum = parseInt(endYear);
+
+            if (isNaN(startYearNum) || isNaN(endYearNum)) {
+                showError('Please enter valid years.');
+                return;
+            }
+
+            if (startYearNum > endYearNum) {
+                showError('Start year must be less than or equal to end year.');
+                return;
+            }
+
+            if (startYearNum < 1700 || endYearNum > 2100) {
+                showError('Years must be between 1700 and 2100.');
+                return;
+            }
+
+            // Make API call
+            try {
+                calculateBtn.disabled = true;
+                calculateBtn.textContent = 'Calculating...';
+
+                const response = await fetch(`/api/presidents-alive?start_year=${startYearNum}&end_year=${endYearNum}`);
+                const data = await response.json();
+
+                if (response.ok) {
+                    // Success - display results
+                    displayResults(data);
+                } else {
+                    // Error from server
+                    showError(data.error || 'An error occurred while processing your request.');
+                }
+            } catch (error) {
+                showError('Failed to connect to the server. Please try again.');
+                console.error('API Error:', error);
+            } finally {
+                calculateBtn.disabled = false;
+                calculateBtn.textContent = 'Calculate';
+            }
+        }
+
+        function displayResults(data) {
+            const { count, query_range, presidents } = data;
+
+            // Set result text using textContent for security
+            resultText.textContent = `There ${count === 1 ? 'was' : 'were'} ${count} living president${count !== 1 ? 's' : ''} (current or former) between ${query_range[0]} and ${query_range[1]}.`;
+
+            // Display list of presidents with photos
+            if (presidents && presidents.length > 0) {
+                // Clear previous results
+                presidentsList.innerHTML = '';
+
+                // Create grid container
+                const grid = document.createElement('div');
+                grid.className = 'president-grid';
+
+                presidents.forEach(president => {
+                    const card = document.createElement('div');
+                    card.className = 'president-card';
+
+                    const img = document.createElement('img');
+                    img.src = president.image_url;
+                    img.alt = president.name;
+                    img.className = 'president-photo';
+
+                    // Add error handling for images that fail to load
+                    img.onerror = function() {
+                        this.style.display = 'none';
+                        const placeholder = document.createElement('div');
+                        placeholder.className = 'president-photo-placeholder';
+                        placeholder.textContent = president.name.split(' ').map(n => n[0]).join('');
+                        this.parentNode.insertBefore(placeholder, this);
+                    };
+
+                    const name = document.createElement('p');
+                    name.textContent = president.name;
+                    name.className = 'president-name';
+
+                    card.appendChild(img);
+                    card.appendChild(name);
+                    grid.appendChild(card);
+                });
+
+                presidentsList.appendChild(grid);
+            } else {
+                presidentsList.textContent = '';
+            }
+
+            // Show result section
+            resultDisplay.style.display = 'block';
+        }
+
+        function showError(message) {
+            errorDisplay.textContent = message;
+            errorDisplay.style.display = 'block';
+        }
+
+        function hideError() {
+            errorDisplay.style.display = 'none';
+            errorDisplay.textContent = '';
+        }
+
+        function hideResult() {
+            resultDisplay.style.display = 'none';
+            resultText.textContent = '';
+            presidentsList.innerHTML = '';
+        }
+    </script>
+</body>
+</html>
